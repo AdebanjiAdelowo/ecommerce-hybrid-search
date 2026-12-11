@@ -35,6 +35,8 @@ uv run --locked --extra neural python -m search.cli --config configs/pilot.toml 
 
 The pilot selects 50,000 products by stable product-ID hash. The full catalog config is `configs/local.toml`. Complete development evaluation uses `--split dev` with no limit. After freezing settings, use `--split test` with no limit. To run BM25 alone, omit the neural extra, skip indexing and add `--modes bm25` to the benchmark.
 
+Run the predeclared dev and held-out pilot in sequence with `sh scripts/run-pilot.sh "MacBook Pro M3 Pro, 18 GB RAM" 300`. For faster local index construction, pass `index --device mps` on a Mac with Metal available. The index metadata records its build device, and inference follows the TOML `device` setting. The locked macOS stack uses one CPU thread for neural inference.
+
 ```sh
 SEARCH_CONFIG=configs/pilot.toml SEARCH_MODE=rerank \
   uv run --locked --extra neural uvicorn search.api:app --limit-concurrency 16 --no-access-log
