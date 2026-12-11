@@ -168,7 +168,7 @@ The BM25 run used the same 300 test IDs as the held-out pilot and every US catal
 
 ## Full-catalog neural run
 
-The catalog contains 1,215,854 US products. The Metal vector build stopped when disk availability fell to 971 MiB. An exact 384-dimensional float32 index for that catalog needs 1.74 GiB for vectors alone. The replacement full-catalog run was submitted to a private Kaggle T4 session, capped at 3,300 wall-clock seconds. The local equivalent commands from the repository root are:
+The catalog contains 1,215,854 US products. The Metal vector build stopped when disk availability fell to 971 MiB. An exact 384-dimensional float32 index for that catalog needs 1.74 GiB for vectors alone. The first private Kaggle attempt stopped during environment setup because the T4 image runs Python 3.13. The replacement uses the compatible lockfile and a 3,200-second wall-clock cap. The local equivalent commands from the repository root are:
 
 ```sh
 uv run --locked --extra neural python -m search.cli index --device mps
@@ -177,6 +177,6 @@ uv run --locked --extra neural python -m search.cli benchmark \
   --output runs/full-test.json
 ```
 
-The Kaggle variant can be staged from a clean commit with `python scripts/stage_kaggle.py OWNER runs/kaggle-t4`. Its generated metadata requests private visibility, T4 acceleration and internet access for the pinned public assets. Submit with the same 3,300-second timeout. The kernel uses one T4 for indexing and measures inference on the Kaggle host CPU.
+The Kaggle variant can be staged from a clean commit with `python scripts/stage_kaggle.py OWNER runs/kaggle-t4`. Its generated metadata requests private visibility, T4 acceleration and internet access for the pinned public assets. Submit with `kaggle kernels push -p runs/kaggle-t4 --accelerator NvidiaTeslaT4 --timeout 3200`. The kernel uses one T4 for indexing and measures inference on the Kaggle host CPU.
 
 Omit `--limit 300` for the whole audited test pool. Use the default `index` command for a CPU build. Hosted CI is configured. Local offline tests, the Docker image build, the synthetic container HTTP check and the pinned neural-model smoke tests passed.
