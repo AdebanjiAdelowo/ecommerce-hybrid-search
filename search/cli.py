@@ -6,14 +6,14 @@ import json
 import platform
 import subprocess
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from importlib.metadata import version
 from pathlib import Path
 from statistics import mean
 
 from search.data import Query, load_catalog, load_queries
 from search.evaluation import evaluate, paired_interval
-from search.runtime import checksum, get_dense, load_engine, read_config
+from search.runtime import checksum, get_dense, index_manifest_path, load_engine, read_config
 
 MODES = ("bm25", "dense", "hybrid", "rerank")
 UNDERSTANDING = ("raw", "normalize", "units")
@@ -31,6 +31,7 @@ def run_benchmark(args, config):
     status = subprocess.run(
         ["git", "status", "--porcelain"], check=False, capture_output=True, text=True
     )
+    use_dense = bool(set(args.modes) - {"bm25"})
     report = {
         "config": asdict(config),
         "platform": platform.platform(),
@@ -41,7 +42,10 @@ def run_benchmark(args, config):
         "git_dirty": bool(status.stdout.strip()) if status.returncode == 0 else None,
         "products_sha256": checksum(config.products),
         "examples_sha256": checksum(config.examples),
-        "index_sha256": checksum(config.index) if set(args.modes) - {"bm25"} else None,
+        "index_sha256": checksum(config.index) if use_dense else None,
+        "index_manifest": (
+            json.loads(index_manifest_path(config.index).read_text()) if use_dense else None
+        ),
         "lock_sha256": checksum("uv.lock"),
         "query_count": len(queries),
         "ordered_query_ids_sha256": hashlib.sha256(
@@ -51,7 +55,7 @@ def run_benchmark(args, config):
             name: version(name)
             for name in (
                 ["faiss-cpu", "numpy", "pyarrow"]
-                + (["sentence-transformers", "torch"] if set(args.modes) - {"bm25"} else [])
+                + (["sentence-transformers", "torch"] if use_dense else [])
             )
         },
         "audit": audit,
@@ -99,6 +103,8 @@ def run_benchmark(args, config):
             refs.add("bm25/raw")
         if understanding != "raw":
             refs.add(f"{mode}/raw")
+        if mode == "hybrid" and f"dense/{understanding}" in previous:
+            refs.add(f"dense/{understanding}")
         if mode == "rerank" and f"hybrid/{understanding}" in previous:
             refs.add(f"hybrid/{understanding}")
         for ref in sorted(refs):
@@ -121,7 +127,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/local.toml")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("index")
+    index = commands.add_parser("index")
+    index.add_argument("--device", choices=("cpu", "mps", "cuda"), help="Index build device")
     bench = commands.add_parser("benchmark")
     bench.add_argument("--modes", nargs="+", choices=MODES, default=MODES)
     bench.add_argument("--output", default="runs/benchmark.json")
@@ -136,6 +143,8 @@ def main():
         parser.error("--limit must be nonnegative")
     config = read_config(args.config)
     if args.command == "index":
+        if args.device:
+            config = replace(config, device=args.device)
         get_dense(
             config,
             load_catalog(Path(config.products), config.locale, config.catalog_limit),

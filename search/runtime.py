@@ -84,6 +84,11 @@ class Cross:
         return self.model.predict(pairs, batch_size=self.batch_size, show_progress_bar=False)
 
 
+def index_manifest_path(path):
+    path = Path(path)
+    return path.with_suffix(path.suffix + ".json")
+
+
 def get_dense(config, products, build=False):
     import torch
     from sentence_transformers import SentenceTransformer
@@ -93,7 +98,7 @@ def get_dense(config, products, build=False):
     torch.set_num_threads(config.threads)
     faiss.omp_set_num_threads(config.threads)
     path = Path(config.index)
-    metadata_path = path.with_suffix(path.suffix + ".json")
+    metadata_path = index_manifest_path(path)
     metadata = {
         "catalog_sha256": checksum(config.products),
         "locale": config.locale,
@@ -104,7 +109,8 @@ def get_dense(config, products, build=False):
     }
     if not build:
         stored = json.loads(metadata_path.read_text())
-        if stored != {**metadata, "index_sha256": checksum(path)}:
+        expected = {**metadata, "index_sha256": checksum(path)}
+        if any(stored.get(key) != value for key, value in expected.items()):
             raise ValueError("FAISS artifact does not match the catalog and model")
     encoder = SentenceTransformer(
         config.dense_model,
@@ -129,6 +135,7 @@ def get_dense(config, products, build=False):
         pending = path.with_suffix(path.suffix + ".partial")
         faiss.write_index(index, str(pending))
         metadata["index_sha256"] = checksum(pending)
+        metadata["build_device"] = config.device
         pending.replace(path)
         metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
     if index.ntotal != len(ids) or index.d != dimension:
