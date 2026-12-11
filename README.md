@@ -28,8 +28,8 @@ Use Python 3.12 and the checked-in uv lockfile. Allow about 1.08 GiB for the two
 ```sh
 uv sync --locked --extra neural
 sh scripts/fetch-esci.sh
-uv run --locked python -m search.cli --config configs/pilot.toml index
-uv run --locked python -m search.cli --config configs/pilot.toml benchmark \
+uv run --locked --extra neural python -m search.cli --config configs/pilot.toml index
+uv run --locked --extra neural python -m search.cli --config configs/pilot.toml benchmark \
   --split dev --limit 300 --hardware 'Apple M3 Pro, 18 GB RAM' --output runs/pilot-dev.json
 ```
 
@@ -37,7 +37,7 @@ The pilot selects 50,000 products by stable product-ID hash. The full catalog co
 
 ```sh
 SEARCH_CONFIG=configs/pilot.toml SEARCH_MODE=rerank \
-  uv run --locked uvicorn search.api:app --limit-concurrency 16 --no-access-log
+  uv run --locked --extra neural uvicorn search.api:app --limit-concurrency 16 --no-access-log
 curl 'http://127.0.0.1:8000/search?q=insulated+bottle&k=10'
 ```
 

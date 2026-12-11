@@ -1,11 +1,13 @@
 """Build indexes and write reproducible evaluation results."""
 
 import argparse
+import hashlib
 import json
 import platform
 import subprocess
 import sys
 from dataclasses import asdict
+from importlib.metadata import version
 from pathlib import Path
 from statistics import mean
 
@@ -42,6 +44,16 @@ def run_benchmark(args, config):
         "index_sha256": checksum(config.index) if set(args.modes) - {"bm25"} else None,
         "lock_sha256": checksum("uv.lock"),
         "query_count": len(queries),
+        "ordered_query_ids_sha256": hashlib.sha256(
+            "\n".join(query.id for query in queries).encode()
+        ).hexdigest(),
+        "versions": {
+            name: version(name)
+            for name in (
+                ["faiss-cpu", "numpy", "pyarrow"]
+                + (["sentence-transformers", "torch"] if set(args.modes) - {"bm25"} else [])
+            )
+        },
         "audit": audit,
         "systems": {},
     }

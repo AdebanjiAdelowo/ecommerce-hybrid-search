@@ -48,13 +48,14 @@ class BM25:
             for word, count in terms.items():
                 postings[word].append((pid, count))
         average = sum(lengths.values()) / len(lengths) or 1
-        self.postings = {}
         for term, matches in postings.items():
             idf = math.log1p((len(products) - len(matches) + 0.5) / (len(matches) + 0.5))
-            self.postings[term] = [
+            postings[term] = [
                 (pid, idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * lengths[pid] / average)))
                 for pid, tf in matches
             ]
+
+        self.postings = dict(postings)
 
     def rank(self, query, k):
         scores = defaultdict(float)
