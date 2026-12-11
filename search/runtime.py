@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 import sys
 import tomllib
 from dataclasses import dataclass
@@ -84,6 +85,15 @@ class Cross:
         return self.model.predict(pairs, batch_size=self.batch_size, show_progress_bar=False)
 
 
+def ensure_index_space(directory, required_bytes):
+    available = shutil.disk_usage(directory).free
+    if available < required_bytes:
+        raise OSError(
+            f"FAISS build pending: {required_bytes:,} bytes required in {directory}, "
+            f"{available:,} available"
+        )
+
+
 def index_manifest_path(path):
     path = Path(path)
     return path.with_suffix(path.suffix + ".json")
@@ -123,15 +133,18 @@ def get_dense(config, products, build=False):
     index = faiss.IndexFlatIP(dimension) if build else faiss.read_index(str(path))
     dense = Dense(encoder, index, ids, config.batch_size)
     if build:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        required_bytes = len(ids) * index.code_size + 65536
         for i in range(0, len(ids), config.batch_size):
+            if i % (config.batch_size * 100) == 0:
+                ensure_index_space(path.parent, required_bytes)
+                print(f"Indexed {index.ntotal}/{len(ids)}", flush=True)
             index.add(
                 dense.encode(
                     [products[pid].retrieval_text for pid in ids[i : i + config.batch_size]]
                 )
             )
-            if i % (config.batch_size * 100) == 0:
-                print(f"Indexed {index.ntotal}/{len(ids)}", flush=True)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        ensure_index_space(path.parent, required_bytes)
         pending = path.with_suffix(path.suffix + ".partial")
         faiss.write_index(index, str(pending))
         metadata["index_sha256"] = checksum(pending)
