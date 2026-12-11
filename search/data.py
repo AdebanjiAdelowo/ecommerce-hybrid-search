@@ -4,8 +4,10 @@ import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass
+from heapq import nsmallest
 from pathlib import Path
 
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 FIELDS = (
@@ -48,17 +50,28 @@ class Query:
 def parquet_rows(path: Path, columns: tuple, filters: list):
     with pq.ParquetFile(path) as source:
         for batch in source.iter_batches(columns=columns, batch_size=4096):
-            for row in batch.to_pylist():
-                if all(row[column] == value for column, value in filters):
-                    yield row
+            for column, value in filters:
+                batch = batch.filter(pc.equal(batch.column(column), value))
+            yield from batch.to_pylist()
 
 
-def load_catalog(path: Path, locale: str) -> dict[str, Product]:
+def load_catalog(path: Path, locale: str, limit: int = 0) -> dict[str, Product]:
+    # Select from product IDs alone before reading wide text for the pilot.
+    selected = None
+    if limit:
+        keys = parquet_rows(path, ("product_locale", "product_id"), [("product_locale", locale)])
+        selected = set(
+            nsmallest(
+                limit, (row["product_id"] for row in keys), key=lambda pid: (stable_key(pid), pid)
+            )
+        )
     products = {}
     for row in parquet_rows(
         path, ("product_locale", "product_id", *FIELDS), [("product_locale", locale)]
     ):
         product_id = row["product_id"]
+        if selected is not None and product_id not in selected:
+            continue
         title = row["product_title"] or ""
         parts = [
             (row[field] or "")[:limit]

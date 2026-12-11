@@ -127,7 +127,11 @@ def main():
         parser.error("--limit must be nonnegative")
     config = read_config(args.config)
     if args.command == "index":
-        get_dense(config, load_catalog(Path(config.products), config.locale), build=True)
+        get_dense(
+            config,
+            load_catalog(Path(config.products), config.locale, config.catalog_limit),
+            build=True,
+        )
     elif args.command == "benchmark":
         run_benchmark(args, config)
     else:

@@ -32,6 +32,7 @@ class Config:
     cutoffs: list[int]
     seed: int
     bootstrap_samples: int
+    catalog_limit: int = 0
 
     def __post_init__(self):
         if (
@@ -39,6 +40,7 @@ class Config:
             or max(self.cutoffs) > self.depth
             or not 1 <= self.rerank_depth <= self.depth
             or self.rrf_constant < 1
+            or self.catalog_limit < 0
             or min(self.batch_size, self.threads, self.bootstrap_samples) < 1
         ):
             raise ValueError("Invalid retrieval or evaluation limits")
@@ -92,6 +94,7 @@ def get_dense(config, products, build=False):
     metadata = {
         "catalog_sha256": checksum(config.products),
         "locale": config.locale,
+        "catalog_limit": config.catalog_limit,
         "model": config.dense_model,
         "revision": config.dense_revision,
         "text_schema": 1,
@@ -131,7 +134,7 @@ def get_dense(config, products, build=False):
 
 
 def load_engine(config, modes):
-    products = load_catalog(Path(config.products), config.locale)
+    products = load_catalog(Path(config.products), config.locale, config.catalog_limit)
     sparse = BM25(products) if set(modes) != {"dense"} else None
     dense = get_dense(config, products) if set(modes) - {"bm25"} else None
     reranker = None
