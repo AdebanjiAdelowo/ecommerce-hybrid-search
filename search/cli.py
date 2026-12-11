@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -38,7 +39,7 @@ def run_benchmark(args, config):
         "hardware": args.hardware,
         "python": platform.python_version(),
         "split": args.split,
-        "git_commit": commit.stdout.strip() or None,
+        "git_commit": commit.stdout.strip() or os.getenv("SEARCH_SOURCE_COMMIT"),
         "git_dirty": bool(status.stdout.strip()) if status.returncode == 0 else None,
         "products_sha256": checksum(config.products),
         "examples_sha256": checksum(config.examples),
