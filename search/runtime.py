@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -87,6 +88,8 @@ def get_dense(config, products, build=False):
     import torch
     from sentence_transformers import SentenceTransformer
 
+    if sys.platform == "darwin" and config.threads != 1:
+        raise ValueError("Use threads = 1 for the locked macOS FAISS and PyTorch stack")
     torch.set_num_threads(config.threads)
     faiss.omp_set_num_threads(config.threads)
     path = Path(config.index)
@@ -110,7 +113,7 @@ def get_dense(config, products, build=False):
         model_kwargs={"use_safetensors": True},
     )
     ids = list(products)
-    dimension = encoder.get_sentence_embedding_dimension()
+    dimension = encoder.get_embedding_dimension()
     index = faiss.IndexFlatIP(dimension) if build else faiss.read_index(str(path))
     dense = Dense(encoder, index, ids, config.batch_size)
     if build:

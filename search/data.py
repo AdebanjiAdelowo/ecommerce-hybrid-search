@@ -97,7 +97,7 @@ def load_queries(path: Path, locale: str, split: str, limit: int = 0):
         "product_id",
         "esci_label",
     )
-    train_ids, train_groups = set(), set()
+    train_ids, train_texts = set(), set()
     by_split = {"train": {}, "test": {}}
     for row in parquet_rows(path, columns, [("product_locale", locale)]):
         official = row["split"]
@@ -105,7 +105,7 @@ def load_queries(path: Path, locale: str, split: str, limit: int = 0):
         query = row["query"]
         if official == "train":
             train_ids.add(qid)
-            train_groups.add(query_group(query))
+            train_texts.add(query)
         if not row["small_version"]:
             continue
         item = by_split[official].setdefault(qid, Query(qid, query, {}))
@@ -115,6 +115,7 @@ def load_queries(path: Path, locale: str, split: str, limit: int = 0):
         if item.judgments.setdefault(product, label) != label:
             raise ValueError(f"Conflicting judgments for {qid}/{product}")
 
+    train_groups = {query_group(text) for text in train_texts}
     official_test = by_split["test"]
     clean_test = [
         q

@@ -9,7 +9,7 @@ from dataclasses import asdict
 from pathlib import Path
 from statistics import mean
 
-from search.data import load_catalog, load_queries
+from search.data import Query, load_catalog, load_queries
 from search.evaluation import evaluate, paired_interval
 from search.runtime import checksum, get_dense, load_engine, read_config
 
@@ -46,6 +46,7 @@ def run_benchmark(args, config):
         "systems": {},
     }
     previous, comparisons = {}, {}
+    query_payload = json.dumps([asdict(query) for query in queries])
     for mode in args.modes:
         for understanding in UNDERSTANDING:
             key = f"{mode}/{understanding}"
@@ -58,16 +59,13 @@ def run_benchmark(args, config):
                     "--config",
                     args.config,
                     "measure",
-                    "--split",
-                    args.split,
-                    "--limit",
-                    str(args.limit),
                     "--mode",
                     mode,
                     "--understanding",
                     understanding,
                 ],
                 check=True,
+                input=query_payload,
                 stdout=subprocess.PIPE,
                 text=True,
             )
@@ -119,9 +117,8 @@ def main():
     measure = commands.add_parser("measure")
     measure.add_argument("--mode", choices=MODES, required=True)
     measure.add_argument("--understanding", choices=UNDERSTANDING, required=True)
-    for command in (bench, measure):
-        command.add_argument("--split", choices=("dev", "test"), default="dev")
-        command.add_argument("--limit", type=int, default=0, help="0 uses the complete split")
+    bench.add_argument("--split", choices=("dev", "test"), default="dev")
+    bench.add_argument("--limit", type=int, default=0, help="0 uses the complete split")
     args = parser.parse_args()
     if getattr(args, "limit", 0) < 0:
         parser.error("--limit must be nonnegative")
@@ -135,7 +132,7 @@ def main():
     elif args.command == "benchmark":
         run_benchmark(args, config)
     else:
-        queries, _ = load_queries(Path(config.examples), config.locale, args.split, args.limit)
+        queries = [Query(**row) for row in json.load(sys.stdin)]
         engine = load_engine(config, (args.mode,))
         scores, performance = evaluate(engine, config, queries, args.mode, args.understanding)
         relevant = [

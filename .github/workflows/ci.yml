@@ -17,3 +17,4 @@ jobs:
         env:
           HF_HUB_OFFLINE: "1"
       - run: docker build -t ecommerce-hybrid-search .
+      - run: sh scripts/container-smoke.sh
