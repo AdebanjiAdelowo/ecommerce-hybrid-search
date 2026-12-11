@@ -36,8 +36,8 @@ def run(*args, **kwargs):
 
 started = time.monotonic()
 print(f"Project source {COMMIT}", flush=True)
-if sys.version_info[:2] != (3, 12):
-    raise RuntimeError(f"The locked dependencies require Python 3.12, got {sys.version}")
+if sys.version_info[:2] not in {(3, 12), (3, 13)}:
+    raise RuntimeError(f"The locked dependencies require Python 3.12 or 3.13, got {sys.version}")
 if shutil.disk_usage(checkout).free < 5 * 1024**3:
     raise RuntimeError("At least 5 GiB is needed for upstream inputs, dependencies and the index")
 os.environ.update(
