@@ -11,3 +11,4 @@
 - Implemented an offline product search engine with inverted BM25, 384-dimensional FAISS retrieval, reciprocal rank fusion and MiniLM cross-encoder reranking, served through FastAPI.
 - Built an ESCI evaluation harness with official split auditing, query-understanding ablations, paired bootstrap intervals, latency percentiles, throughput and process peak-memory measurement.
 - Packaged a single-worker search service in Docker with health and readiness endpoints, bounded inference concurrency and deterministic CPU tests.
+- Benchmarked four search strategies on a 50,000-product ESCI pilot and BM25 on 1,215,854 US catalog products, auditing the official split and measuring relevance alongside latency and memory.

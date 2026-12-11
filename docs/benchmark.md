@@ -121,9 +121,54 @@ The local manifests `runs/pilot-dev.json` and `runs/pilot-test.json` record all 
 | rerank/units minus hybrid/units | +0.00552 | [+0.00152, +0.00974] |
 | rerank/units minus rerank/raw | +0.00000 | [+0.00000, +0.00000] |
 
-## Full US catalog
+## Full US catalog on Mac CPU
 
-The catalog contains 1,215,854 US products. The Metal vector build stopped when disk availability fell to 971 MiB. An exact 384-dimensional float32 index for that catalog needs 1.74 GiB for vectors alone. The full neural run is pending disk capacity. The reproducible commands from the repository root are:
+The BM25 run used the same 300 test IDs as the held-out pilot and every US catalog product. All judged E/S pairs in the sample were represented. Raw BM25 reached NDCG@10 of 0.2526 and candidate coverage of 36.68%. Unit rewriting shifted NDCG@10 by +0.00124, with a paired 95% interval of [0.00000, 0.00320]. Timing varied substantially between two lexically equivalent variants on the shared machine, so the latency table describes observed runs.
+
+300 test query IDs, 1,215,854 catalog IDs, 100.00% judged E/S pair catalog coverage.
+
+### Quality at K = 5
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.0992 | 0.2753 | 0.2584 | 0.4629 | 0.3173 | 0.3668 |
+| bm25/normalize | 0.0992 | 0.2753 | 0.2584 | 0.4629 | 0.3173 | 0.3668 |
+| bm25/units | 0.1005 | 0.2787 | 0.2608 | 0.4641 | 0.3207 | 0.3674 |
+
+### Quality at K = 10
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.1559 | 0.2207 | 0.2526 | 0.4727 | 0.2573 | 0.3668 |
+| bm25/normalize | 0.1559 | 0.2207 | 0.2526 | 0.4727 | 0.2573 | 0.3668 |
+| bm25/units | 0.1565 | 0.2213 | 0.2538 | 0.4738 | 0.2580 | 0.3674 |
+
+### Quality at K = 20
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.2136 | 0.1585 | 0.2637 | 0.4782 | 0.1837 | 0.3668 |
+| bm25/normalize | 0.2136 | 0.1585 | 0.2637 | 0.4782 | 0.1837 | 0.3668 |
+| bm25/units | 0.2147 | 0.1592 | 0.2653 | 0.4793 | 0.1843 | 0.3674 |
+
+### Local single-stream performance
+
+| Variant | p50 ms | p95 ms | p99 ms | QPS | Peak RSS MiB | Candidate count |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 91.81 | 743.46 | 1141.16 | 4.87 | 3043.47 | 97.12 |
+| bm25/normalize | 16.41 | 318.02 | 420.80 | 13.52 | 3573.42 | 97.12 |
+| bm25/units | 16.28 | 301.90 | 347.31 | 14.62 | 3986.66 | 97.12 |
+
+### Paired differences in NDCG@10
+
+| Comparison | Mean delta | 95% confidence interval |
+|---|---:|---:|
+| bm25/normalize minus bm25/raw | +0.00000 | [+0.00000, +0.00000] |
+| bm25/units minus bm25/raw | +0.00124 | [+0.00000, +0.00320] |
+
+## Full-catalog neural run
+
+The catalog contains 1,215,854 US products. The Metal vector build stopped when disk availability fell to 971 MiB. An exact 384-dimensional float32 index for that catalog needs 1.74 GiB for vectors alone. The replacement full-catalog run was submitted to a private Kaggle T4 session, capped at 3,300 wall-clock seconds. The local equivalent commands from the repository root are:
 
 ```sh
 uv run --locked --extra neural python -m search.cli index --device mps
@@ -131,5 +176,7 @@ uv run --locked --extra neural python -m search.cli benchmark \
   --split test --limit 300 --hardware 'MacBook Pro M3 Pro, 18 GB RAM' \
   --output runs/full-test.json
 ```
+
+The Kaggle variant can be staged from a clean commit with `python scripts/stage_kaggle.py OWNER runs/kaggle-t4`. Its generated metadata requests private visibility, T4 acceleration and internet access for the pinned public assets. Submit with the same 3,300-second timeout. The kernel uses one T4 for indexing and measures inference on the Kaggle host CPU.
 
 Omit `--limit 300` for the whole audited test pool. Use the default `index` command for a CPU build. Hosted CI is configured. Local offline tests, the Docker image build, the synthetic container HTTP check and the pinned neural-model smoke tests passed.
