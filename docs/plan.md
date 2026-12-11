@@ -15,4 +15,4 @@ Initial scope is US English, official Small-version query groups and catalog-wid
 | Serving | API contract tests, CPU-only CI and container smoke test |
 | ESCI results | Asset hashes, measured benchmark, split audit, and explicit judgment and hardware caveats |
 
-Budget CPU first. Start with a bounded query pilot and time the index and reranker before scaling. A Kaggle T4 run is conditional on CPU timing, with at most 120 GPU minutes including setup and retries. The 1.03 GB products and 48.9 MB examples downloads require approval. Initial working estimate is 4 GB disk and up to 6 GB process RAM. Initial host inspection showed 19 GiB available disk and 34% system-wide memory free.
+Budget CPU first. Start with a bounded query pilot and time the index and reranker before scaling. A Kaggle T4 run is conditional on CPU timing, with at most 120 GPU minutes including setup and retries. The 1.03 GiB products and 48.9 MiB examples downloads were approved. Initial working estimate is 4 GB disk and up to 6 GB process RAM. Initial host inspection showed 19 GiB available disk and 34% system-wide memory free.

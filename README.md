@@ -23,7 +23,7 @@ flowchart LR
 
 ## Run locally
 
-Use Python 3.12 and the checked-in uv lockfile. Allow about 1.1 GB for the two upstream Parquet files and roughly 180 MB for the neural weights. Keep the model cache, dataset, index and raw experiment output outside Git. To use a shared copy of the dataset, set the paths in the TOML config.
+Use Python 3.12 and the checked-in uv lockfile. Allow about 1.08 GiB for the two upstream Parquet files and roughly 180 MB for the neural weights. Keep the model cache, dataset, index and raw experiment output outside Git. To use a shared copy of the dataset, set the paths in the TOML config.
 
 ```sh
 uv sync --locked --extra neural
