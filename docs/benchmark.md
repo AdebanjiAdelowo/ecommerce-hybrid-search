@@ -166,11 +166,117 @@ The BM25 run used the same 300 test IDs as the held-out pilot and every US catal
 | bm25/normalize minus bm25/raw | +0.00000 | [+0.00000, +0.00000] |
 | bm25/units minus bm25/raw | +0.00124 | [+0.00000, +0.00320] |
 
-## Full-catalog neural run
+## Full US catalog, all variants on Mac
 
-The catalog contains 1,215,854 US products. The Metal vector build stopped when disk availability fell to 971 MiB. An exact 384-dimensional float32 index for that catalog needs 1.74 GiB for vectors alone. The first private Kaggle attempt stopped during environment setup because the T4 image runs Python 3.13. The second attempt, from source commit `317eed5b241f54361d7e92d293f3b146068f376a`, built the full index by about 940 seconds and was cancelled near its 3,200-second cap. It had measured 10 of 12 variants, and the one completed rerank variant took about 635 seconds. That version wrote results only at the end, so neither metrics nor the index were retained, and this report contains no full-catalog neural results.
+This run measured all 12 variants on the same 300 test IDs against every US catalog product, from clean source commit `1fab3469b5c2589d3b2c75269d7af06436a379e7`. The 1.74 GiB exact index was built on the Mac GPU through Metal in 939 seconds, and inference ran on one CPU thread. BM25 quality matched the earlier full-catalog run exactly.
 
-The benchmark now saves each finished variant to `<output>.partial` and resumes when rerun with the same source, inputs, configuration and hardware label. The local equivalent commands from the repository root are:
+- Reranking was the main gain. Raw rerank reached NDCG@10 of 0.3075, +0.05515 [0.04034, 0.07091] over fusion and +0.05490 [0.03750, 0.07369] over BM25.
+- Fusion raised candidate coverage from 36.68% to 48.87% but left NDCG@10 level with BM25: -0.00025 [-0.01763, 0.01672]. The small fusion gain in the 50,000-product pilot did not carry over.
+- Dense retrieval alone trailed BM25 by 0.03658 [0.01175, 0.06167] NDCG@10.
+- Unicode normalization changed no quality metric. Unit rewriting had no clear effect on NDCG@10.
+- Raw rerank p95 latency was 632 ms, against 212 ms for BM25 and 268 ms for fusion.
+
+Unjudged products receive zero gain, and only 30% of the raw rerank top 10 was judged.
+
+300 test query IDs, 1,215,854 catalog IDs, 100.00% judged E/S pair catalog coverage.
+
+### Quality at K = 5
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.0992 | 0.2753 | 0.2584 | 0.4629 | 0.3173 | 0.3668 |
+| bm25/normalize | 0.0992 | 0.2753 | 0.2584 | 0.4629 | 0.3173 | 0.3668 |
+| bm25/units | 0.1005 | 0.2787 | 0.2608 | 0.4641 | 0.3207 | 0.3674 |
+| dense/raw | 0.0880 | 0.2440 | 0.2146 | 0.4064 | 0.2760 | 0.3690 |
+| dense/normalize | 0.0880 | 0.2440 | 0.2146 | 0.4064 | 0.2760 | 0.3690 |
+| dense/units | 0.0875 | 0.2427 | 0.2127 | 0.4056 | 0.2753 | 0.3689 |
+| hybrid/raw | 0.1020 | 0.2940 | 0.2611 | 0.4589 | 0.3313 | 0.4887 |
+| hybrid/normalize | 0.1020 | 0.2940 | 0.2611 | 0.4589 | 0.3313 | 0.4887 |
+| hybrid/units | 0.1019 | 0.2933 | 0.2599 | 0.4567 | 0.3307 | 0.4897 |
+| rerank/raw | 0.1200 | 0.3407 | 0.3252 | 0.5407 | 0.3820 | 0.4887 |
+| rerank/normalize | 0.1200 | 0.3407 | 0.3252 | 0.5407 | 0.3820 | 0.4887 |
+| rerank/units | 0.1205 | 0.3420 | 0.3265 | 0.5407 | 0.3833 | 0.4897 |
+
+### Quality at K = 10
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.1559 | 0.2207 | 0.2526 | 0.4727 | 0.2573 | 0.3668 |
+| bm25/normalize | 0.1559 | 0.2207 | 0.2526 | 0.4727 | 0.2573 | 0.3668 |
+| bm25/units | 0.1565 | 0.2213 | 0.2538 | 0.4738 | 0.2580 | 0.3674 |
+| dense/raw | 0.1413 | 0.2047 | 0.2160 | 0.4196 | 0.2270 | 0.3690 |
+| dense/normalize | 0.1413 | 0.2047 | 0.2160 | 0.4196 | 0.2270 | 0.3690 |
+| dense/units | 0.1409 | 0.2040 | 0.2147 | 0.4188 | 0.2267 | 0.3689 |
+| hybrid/raw | 0.1601 | 0.2333 | 0.2523 | 0.4700 | 0.2660 | 0.4887 |
+| hybrid/normalize | 0.1601 | 0.2333 | 0.2523 | 0.4700 | 0.2660 | 0.4887 |
+| hybrid/units | 0.1606 | 0.2340 | 0.2519 | 0.4678 | 0.2667 | 0.4897 |
+| rerank/raw | 0.1849 | 0.2687 | 0.3075 | 0.5485 | 0.3033 | 0.4887 |
+| rerank/normalize | 0.1849 | 0.2687 | 0.3075 | 0.5485 | 0.3033 | 0.4887 |
+| rerank/units | 0.1845 | 0.2683 | 0.3076 | 0.5485 | 0.3030 | 0.4897 |
+
+### Quality at K = 20
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.2136 | 0.1585 | 0.2637 | 0.4782 | 0.1837 | 0.3668 |
+| bm25/normalize | 0.2136 | 0.1585 | 0.2637 | 0.4782 | 0.1837 | 0.3668 |
+| bm25/units | 0.2147 | 0.1592 | 0.2653 | 0.4793 | 0.1843 | 0.3674 |
+| dense/raw | 0.2048 | 0.1507 | 0.2330 | 0.4248 | 0.1683 | 0.3690 |
+| dense/normalize | 0.2048 | 0.1507 | 0.2330 | 0.4248 | 0.1683 | 0.3690 |
+| dense/units | 0.2046 | 0.1505 | 0.2319 | 0.4241 | 0.1682 | 0.3689 |
+| hybrid/raw | 0.2322 | 0.1740 | 0.2713 | 0.4758 | 0.1988 | 0.4887 |
+| hybrid/normalize | 0.2322 | 0.1740 | 0.2713 | 0.4758 | 0.1988 | 0.4887 |
+| hybrid/units | 0.2324 | 0.1742 | 0.2708 | 0.4736 | 0.1992 | 0.4897 |
+| rerank/raw | 0.2322 | 0.1740 | 0.3032 | 0.5510 | 0.1988 | 0.4887 |
+| rerank/normalize | 0.2322 | 0.1740 | 0.3032 | 0.5510 | 0.1988 | 0.4887 |
+| rerank/units | 0.2324 | 0.1742 | 0.3040 | 0.5510 | 0.1992 | 0.4897 |
+
+### Local single-stream performance
+
+| Variant | p50 ms | p95 ms | p99 ms | QPS | Peak RSS MiB | Candidate count |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 12.63 | 211.81 | 240.05 | 20.69 | 5694.86 | 97.12 |
+| bm25/normalize | 12.59 | 220.28 | 277.60 | 19.48 | 5506.47 | 97.12 |
+| bm25/units | 12.67 | 214.75 | 245.46 | 20.38 | 4338.94 | 97.12 |
+| dense/raw | 32.68 | 35.03 | 37.58 | 30.30 | 3766.23 | 100.00 |
+| dense/normalize | 32.40 | 36.97 | 43.65 | 30.09 | 5524.84 | 100.00 |
+| dense/units | 32.51 | 34.48 | 40.90 | 30.40 | 4726.97 | 100.00 |
+| hybrid/raw | 47.61 | 267.61 | 345.74 | 11.12 | 5896.45 | 172.23 |
+| hybrid/normalize | 46.41 | 261.60 | 316.41 | 11.52 | 6014.22 | 172.23 |
+| hybrid/units | 46.19 | 265.84 | 331.69 | 11.41 | 6039.62 | 172.30 |
+| rerank/raw | 409.55 | 632.46 | 860.02 | 2.31 | 6022.25 | 172.23 |
+| rerank/normalize | 415.69 | 658.51 | 815.44 | 2.26 | 5931.06 | 172.23 |
+| rerank/units | 396.56 | 615.87 | 732.00 | 2.38 | 5449.25 | 172.30 |
+
+### Paired differences in NDCG@10
+
+| Comparison | Mean delta | 95% confidence interval |
+|---|---:|---:|
+| bm25/normalize minus bm25/raw | +0.00000 | [+0.00000, +0.00000] |
+| bm25/units minus bm25/raw | +0.00124 | [+0.00000, +0.00320] |
+| dense/raw minus bm25/raw | -0.03658 | [-0.06167, -0.01175] |
+| dense/normalize minus bm25/raw | -0.03658 | [-0.06167, -0.01175] |
+| dense/normalize minus dense/raw | +0.00000 | [+0.00000, +0.00000] |
+| dense/units minus bm25/raw | -0.03784 | [-0.06336, -0.01289] |
+| dense/units minus dense/raw | -0.00125 | [-0.00327, +0.00000] |
+| hybrid/raw minus bm25/raw | -0.00025 | [-0.01763, +0.01672] |
+| hybrid/raw minus dense/raw | +0.03634 | [+0.01996, +0.05290] |
+| hybrid/normalize minus bm25/raw | -0.00025 | [-0.01763, +0.01672] |
+| hybrid/normalize minus dense/normalize | +0.03634 | [+0.01996, +0.05290] |
+| hybrid/normalize minus hybrid/raw | +0.00000 | [+0.00000, +0.00000] |
+| hybrid/units minus bm25/raw | -0.00064 | [-0.01821, +0.01644] |
+| hybrid/units minus dense/units | +0.03720 | [+0.02053, +0.05370] |
+| hybrid/units minus hybrid/raw | -0.00039 | [-0.00212, +0.00103] |
+| rerank/raw minus bm25/raw | +0.05490 | [+0.03750, +0.07369] |
+| rerank/raw minus hybrid/raw | +0.05515 | [+0.04034, +0.07091] |
+| rerank/normalize minus bm25/raw | +0.05490 | [+0.03750, +0.07369] |
+| rerank/normalize minus hybrid/normalize | +0.05515 | [+0.04034, +0.07091] |
+| rerank/normalize minus rerank/raw | +0.00000 | [+0.00000, +0.00000] |
+| rerank/units minus bm25/raw | +0.05500 | [+0.03697, +0.07383] |
+| rerank/units minus hybrid/units | +0.05564 | [+0.04022, +0.07159] |
+| rerank/units minus rerank/raw | +0.00010 | [-0.00214, +0.00196] |
+
+## Reproducing the full run
 
 ```sh
 uv run --locked --extra neural python -m search.cli index --device mps
@@ -179,7 +285,9 @@ uv run --locked --extra neural python -m search.cli benchmark \
   --output runs/full-test.json
 ```
 
-The Kaggle variant uses two private kernels so that GPU time covers only the index build. Stage both from the same clean commit and submit the second after the first completes:
+The benchmark saves each finished variant to `<output>.partial` and resumes when rerun with the same source, inputs, configuration and hardware label.
+
+No results in this report come from Kaggle. Two earlier attempts ended without retained metrics: one failed in environment setup, and one was cancelled near its 3,200-second cap with 10 of 12 variants measured. The two-stage route below has not completed on Kaggle. An optional Kaggle route uses two private kernels so that GPU time covers only the index build. Stage both from the same clean commit and submit the second after the first completes:
 
 ```sh
 python scripts/stage_kaggle.py index OWNER runs/kaggle-index
