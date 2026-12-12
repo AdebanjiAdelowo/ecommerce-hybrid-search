@@ -1,4 +1,4 @@
-"""Stage clean project source and private runtime metadata for a Kaggle T4 benchmark."""
+"""Stage clean project source for a Kaggle T4 index build or a Kaggle CPU benchmark."""
 
 import argparse
 import base64
@@ -18,6 +18,7 @@ import tarfile
 import time
 from pathlib import Path
 
+STAGE = __STAGE__
 COMMIT = __COMMIT__
 ARCHIVE = __ARCHIVE__
 DEPENDENCIES = __DEPENDENCIES__
@@ -41,9 +42,21 @@ if sys.version_info[:2] not in {(3, 12), (3, 13)}:
 if shutil.disk_usage(checkout).free < 5 * 1024**3:
     raise RuntimeError("At least 5 GiB is needed for upstream inputs, dependencies and the index")
 os.environ.update(
-    SEARCH_SOURCE_COMMIT=COMMIT, CUDA_VISIBLE_DEVICES="0", HF_HUB_DISABLE_XET="1",
+    SEARCH_SOURCE_COMMIT=COMMIT, HF_HUB_DISABLE_XET="1",
     TOKENIZERS_PARALLELISM="false", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
+    CUDA_VISIBLE_DEVICES="0" if STAGE == "index" else "",
 )
+runs = checkout / "runs"
+if STAGE == "index":
+    # Kaggle keeps /kaggle/working, so the benchmark stage can mount the finished index.
+    runs.symlink_to(output)
+else:
+    found = list(Path("/kaggle/input").rglob("catalog.faiss"))
+    if len(found) != 1:
+        raise RuntimeError(f"Expected one catalog.faiss from the index stage, found {found}")
+    runs.mkdir()
+    for name in ("catalog.faiss", "catalog.faiss.json"):
+        (runs / name).symlink_to(found[0].with_name(name))
 uv = shutil.which("uv")
 if uv is None:
     bootstrap = checkout / ".bootstrap"
@@ -53,22 +66,23 @@ if uv is None:
 run(uv, "venv", "--system-site-packages", "--python", sys.executable, ".venv")
 python = str(checkout / ".venv/bin/python")
 run(uv, "pip", "install", "--no-deps", "--python", python, "-r", str(requirements))
-run(python, "-c", (
-    "import numpy, faiss, torch, sentence_transformers; "
-    "assert torch.cuda.is_available(); "
-    "assert 'T4' in torch.cuda.get_device_name(0); "
-    "print(torch.__version__, torch.cuda.get_device_name(0), flush=True)"
-))
+if STAGE == "index":
+    run(python, "-c", (
+        "import numpy, faiss, torch, sentence_transformers; "
+        "assert torch.cuda.is_available(); "
+        "assert 'T4' in torch.cuda.get_device_name(0); "
+        "print(torch.__version__, torch.cuda.get_device_name(0), flush=True)"
+    ))
 run("sh", "scripts/fetch-esci.sh")
-index_start = time.monotonic()
-run(python, "-m", "search.cli", "index", "--device", "cuda")
-index_seconds = time.monotonic() - index_start
-
-hardware = "Kaggle T4 x2 session, CUDA index on one T4, benchmark inference on host CPU"
-run(python, "-m", "search.cli", "benchmark", "--split", "test", "--limit", "300",
-    "--hardware", hardware, "--output", str(output / "full-test-kaggle.json"))
-(output / "runtime-kaggle.json").write_text(json.dumps({
-    "git_commit": COMMIT, "index_seconds": index_seconds,
+stage_start = time.monotonic()
+if STAGE == "index":
+    run(python, "-m", "search.cli", "index", "--device", "cuda")
+else:
+    run(python, "-m", "search.cli", "benchmark", "--split", "test", "--limit", "300",
+        "--hardware", "Kaggle CPU session, index built on a Kaggle T4",
+        "--output", str(output / "full-test-kaggle.json"))
+(output / f"runtime-{STAGE}.json").write_text(json.dumps({
+    "git_commit": COMMIT, "stage_seconds": time.monotonic() - stage_start,
     "total_seconds": time.monotonic() - started,
     "cpu_model": next((line.split(":", 1)[1].strip()
         for line in Path("/proc/cpuinfo").read_text().splitlines()
@@ -76,9 +90,44 @@ run(python, "-m", "search.cli", "benchmark", "--split", "test", "--limit", "300"
 }, indent=2))
 """
 
+INDEX_SLUG = "ecommerce-hybrid-search-esci-index"
+BENCHMARK_SLUG = "ecommerce-hybrid-search-esci-benchmark"
+
+
+def kernel_metadata(owner, stage):
+    gpu = stage == "index"
+    metadata = {
+        "id": f"{owner}/{INDEX_SLUG if gpu else BENCHMARK_SLUG}",
+        "title": f"Ecommerce Hybrid Search ESCI {stage.title()}",
+        "language": "python",
+        "code_file": "run.py",
+        "kernel_type": "script",
+        "is_private": True,
+        "enable_gpu": gpu,
+        "enable_internet": True,
+        "dataset_sources": [],
+        "competition_sources": [],
+        "kernel_sources": [] if gpu else [f"{owner}/{INDEX_SLUG}"],
+    }
+    if gpu:
+        metadata["machine_shape"] = "NvidiaTeslaT4"
+    return metadata
+
+
+def render_kernel(stage, commit, archive, dependencies):
+    source = (
+        KERNEL.replace("__STAGE__", repr(stage))
+        .replace("__COMMIT__", repr(commit))
+        .replace("__ARCHIVE__", repr(base64.b64encode(archive).decode()))
+        .replace("__DEPENDENCIES__", repr(dependencies))
+    )
+    compile(source, "run.py", "exec")
+    return source
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", choices=("index", "benchmark"))
     parser.add_argument("owner")
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
@@ -115,31 +164,9 @@ def main():
         ],
         text=True,
     )
-    source = (
-        KERNEL.replace("__COMMIT__", repr(commit))
-        .replace("__ARCHIVE__", repr(base64.b64encode(archive).decode()))
-        .replace("__DEPENDENCIES__", repr(deps))
-    )
-    compile(source, "run.py", "exec")
-    (args.destination / "run.py").write_text(source)
+    (args.destination / "run.py").write_text(render_kernel(args.stage, commit, archive, deps))
     (args.destination / "kernel-metadata.json").write_text(
-        json.dumps(
-            {
-                "id": f"{args.owner}/ecommerce-hybrid-search-esci-benchmark",
-                "title": "Ecommerce Hybrid Search ESCI Benchmark",
-                "language": "python",
-                "code_file": "run.py",
-                "kernel_type": "script",
-                "is_private": True,
-                "enable_gpu": True,
-                "machine_shape": "NvidiaTeslaT4",
-                "enable_internet": True,
-                "dataset_sources": [],
-                "competition_sources": [],
-                "kernel_sources": [],
-            },
-            indent=2,
-        )
+        json.dumps(kernel_metadata(args.owner, args.stage), indent=2)
     )
 
 

@@ -168,7 +168,9 @@ The BM25 run used the same 300 test IDs as the held-out pilot and every US catal
 
 ## Full-catalog neural run
 
-The catalog contains 1,215,854 US products. The Metal vector build stopped when disk availability fell to 971 MiB. An exact 384-dimensional float32 index for that catalog needs 1.74 GiB for vectors alone. The first private Kaggle attempt stopped during environment setup because the T4 image runs Python 3.13. The replacement uses the compatible lockfile and a 3,200-second wall-clock cap. The local equivalent commands from the repository root are:
+The catalog contains 1,215,854 US products. The Metal vector build stopped when disk availability fell to 971 MiB. An exact 384-dimensional float32 index for that catalog needs 1.74 GiB for vectors alone. The first private Kaggle attempt stopped during environment setup because the T4 image runs Python 3.13. The second attempt, from source commit `317eed5b241f54361d7e92d293f3b146068f376a`, built the full index by about 940 seconds and was cancelled near its 3,200-second cap. It had measured 10 of 12 variants, and the one completed rerank variant took about 635 seconds. That version wrote results only at the end, so neither metrics nor the index were retained, and this report contains no full-catalog neural results.
+
+The benchmark now saves each finished variant to `<output>.partial` and resumes when rerun with the same source, inputs, configuration and hardware label. The local equivalent commands from the repository root are:
 
 ```sh
 uv run --locked --extra neural python -m search.cli index --device mps
@@ -177,6 +179,15 @@ uv run --locked --extra neural python -m search.cli benchmark \
   --output runs/full-test.json
 ```
 
-The Kaggle variant can be staged from a clean commit with `python scripts/stage_kaggle.py OWNER runs/kaggle-t4`. Its generated metadata requests private visibility, T4 acceleration and internet access for the pinned public assets. Submit with `kaggle kernels push -p runs/kaggle-t4 --accelerator NvidiaTeslaT4 --timeout 3200`. The kernel uses one T4 for indexing and measures inference on the Kaggle host CPU.
+The Kaggle variant uses two private kernels so that GPU time covers only the index build. Stage both from the same clean commit and submit the second after the first completes:
+
+```sh
+python scripts/stage_kaggle.py index OWNER runs/kaggle-index
+kaggle kernels push -p runs/kaggle-index --accelerator NvidiaTeslaT4 --timeout 1800
+python scripts/stage_kaggle.py benchmark OWNER runs/kaggle-benchmark
+kaggle kernels push -p runs/kaggle-benchmark --timeout 10800
+```
+
+The index kernel builds on one T4 and keeps `catalog.faiss` and its manifest as kernel output. The benchmark kernel mounts that output, verifies it against the manifest and measures all 12 variants on a CPU session. Its log also carries the aggregate metrics for each finished variant.
 
 Omit `--limit 300` for the whole audited test pool. Use the default `index` command for a CPU build. Hosted CI is configured. Local offline tests, the Docker image build, the synthetic container HTTP check and the pinned neural-model smoke tests passed.

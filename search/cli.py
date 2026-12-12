@@ -20,6 +20,25 @@ MODES = ("bm25", "dense", "hybrid", "rerank")
 UNDERSTANDING = ("raw", "normalize", "units")
 
 
+def checkpoint_path(output):
+    return output.with_suffix(output.suffix + ".partial")
+
+
+def load_checkpoint(path, header):
+    if not path.exists():
+        return {}
+    saved = json.loads(path.read_text())
+    if saved["header"] != header:
+        raise ValueError(f"{path} belongs to a different run. Move it or choose another --output")
+    return saved["results"]
+
+
+def save_checkpoint(path, header, results):
+    pending = path.with_suffix(".tmp")
+    pending.write_text(json.dumps({"header": header, "results": results}, allow_nan=False))
+    pending.replace(path)
+
+
 def run_benchmark(args, config):
     queries, audit = load_queries(Path(config.examples), config.locale, args.split, args.limit)
     if not queries:
@@ -41,6 +60,9 @@ def run_benchmark(args, config):
         "split": args.split,
         "git_commit": commit.stdout.strip() or os.getenv("SEARCH_SOURCE_COMMIT"),
         "git_dirty": bool(status.stdout.strip()) if status.returncode == 0 else None,
+        "source_sha256": {
+            path.name: checksum(path) for path in sorted(Path(__file__).parent.glob("*.py"))
+        },
         "products_sha256": checksum(config.products),
         "examples_sha256": checksum(config.examples),
         "index_sha256": checksum(config.index) if use_dense else None,
@@ -60,33 +82,44 @@ def run_benchmark(args, config):
             )
         },
         "audit": audit,
-        "systems": {},
     }
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    checkpoint = checkpoint_path(output)
+    # Round-trip through JSON so the comparison matches what a saved checkpoint holds.
+    header = json.loads(json.dumps(report))
+    completed = load_checkpoint(checkpoint, header)
+    report["systems"] = {}
     previous, comparisons = {}, {}
     query_payload = json.dumps([asdict(query) for query in queries])
     for mode in args.modes:
         for understanding in UNDERSTANDING:
             key = f"{mode}/{understanding}"
-            # Isolate each variant so peak RSS includes only its own loaded components.
-            process = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "search.cli",
-                    "--config",
-                    args.config,
-                    "measure",
-                    "--mode",
-                    mode,
-                    "--understanding",
-                    understanding,
-                ],
-                check=True,
-                input=query_payload,
-                stdout=subprocess.PIPE,
-                text=True,
-            )
-            result = json.loads(process.stdout)
+            if key in completed:
+                print(f"Resumed {key}", flush=True)
+            else:
+                # Isolate each variant so peak RSS includes only its own loaded components.
+                process = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "search.cli",
+                        "--config",
+                        args.config,
+                        "measure",
+                        "--mode",
+                        mode,
+                        "--understanding",
+                        understanding,
+                    ],
+                    check=True,
+                    input=query_payload,
+                    stdout=subprocess.PIPE,
+                    text=True,
+                )
+                completed[key] = json.loads(process.stdout)
+                save_checkpoint(checkpoint, header, completed)
+            result = completed[key]
             scores = result["scores"]
             report["catalog_size"] = result["catalog_size"]
             report["catalog_relevant_coverage"] = result["catalog_relevant_coverage"]
@@ -95,7 +128,8 @@ def run_benchmark(args, config):
                 "performance": result["performance"],
             }
             previous[key] = scores
-            print(f"Measured {key}", flush=True)
+            # Keep aggregates in the log in case a hosted run discards its output files.
+            print(f"Measured {key} {json.dumps(report['systems'][key])}", flush=True)
 
     for key, scores in previous.items():
         mode, understanding = key.split("/")
@@ -119,9 +153,8 @@ def run_benchmark(args, config):
                 for metric in scores[0]
             }
     report["paired_bootstrap"] = comparisons
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    checkpoint.unlink(missing_ok=True)
 
 
 def main():
