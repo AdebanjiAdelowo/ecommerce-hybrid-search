@@ -62,5 +62,4 @@ For a neural container, build with `--build-arg NEURAL=1`, mount the matching in
 - [Benchmark report](docs/benchmark.md)
 - [Protocol and limitations](docs/methodology.md)
 - [Milestones](docs/plan.md)
-- [Interview notes and CV bullets](docs/interview.md)
 - [Amazon ESCI release](https://github.com/amazon-science/esci-data), [license](https://github.com/amazon-science/esci-data/blob/main/LICENSE), and [dataset paper](https://arxiv.org/abs/2206.06588)
