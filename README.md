@@ -1,6 +1,6 @@
 # E-commerce Hybrid Search
 
-Catalog-wide product retrieval and reranking for Amazon's Shopping Queries Dataset (ESCI), with a FastAPI service and reproducible offline evaluation. The initial benchmark scope is US English.
+Catalog-wide product retrieval and reranking for Amazon's Shopping Queries Dataset (ESCI), with a FastAPI service and reproducible offline evaluation. The benchmark covers the US English catalog.
 
 ```mermaid
 flowchart LR
@@ -20,6 +20,23 @@ flowchart LR
     Results --> Metrics[Offline quality and timing]
     Qrels[Official ESCI judgments] --> Metrics
 ```
+
+## Results
+
+All 1,215,854 US catalog products were searched for each of the 8,946 eligible held-out test queries, using raw query text. Quality columns use cutoff 10.
+
+| Strategy | NDCG@10 | Recall@10 | MRR@10 | p95 latency, ms |
+|---|---:|---:|---:|---:|
+| BM25 | 0.2495 | 0.1547 | 0.4618 | 212 |
+| Dense (MiniLM + FAISS) | 0.2060 | 0.1308 | 0.4035 | 35 |
+| Hybrid (reciprocal rank fusion) | 0.2508 | 0.1578 | 0.4665 | 268 |
+| Hybrid + cross-encoder rerank | 0.3011 | 0.1822 | 0.5477 | 632 |
+
+- Reranking the top 20 fused candidates raised NDCG@10 by 0.050 over hybrid retrieval, with a paired 95% bootstrap interval of 0.047 to 0.053.
+- Fusion found more judged relevant products among its candidates than BM25 (47.6% against 37.4% coverage) but did not change NDCG@10 measurably.
+- Unicode normalization and unit rewriting had negligible effects on quality.
+
+Latency is warmed, single-stream, in-process search time on a MacBook Pro M3 Pro with one CPU inference thread, taken from the 300-query full-catalog run because other workloads disturbed timing during the full-pool run. Unjudged products count as irrelevant, so absolute scores are conservative. The [benchmark report](docs/benchmark.md) has every variant, cutoff and interval.
 
 ## Run locally
 
@@ -61,5 +78,22 @@ For a neural container, build with `--build-arg NEURAL=1`, mount the matching in
 
 - [Benchmark report](docs/benchmark.md)
 - [Protocol and limitations](docs/methodology.md)
-- [Milestones](docs/plan.md)
+- [Study design](docs/plan.md)
 - [Amazon ESCI release](https://github.com/amazon-science/esci-data), [license](https://github.com/amazon-science/esci-data/blob/main/LICENSE), and [dataset paper](https://arxiv.org/abs/2206.06588)
+
+## Citation
+
+The data comes from the Shopping Queries Dataset:
+
+```bibtex
+@article{reddy2022shopping,
+  title   = {Shopping Queries Dataset: A Large-Scale {ESCI} Benchmark for Improving Product Search},
+  author  = {Reddy, Chandan K. and M{\`a}rquez, Llu{\'i}s and Valero, Fran and Rao, Nikhil and Zaragoza, Hugo and Bandyopadhyay, Sambaran and Biswas, Arnab and Xing, Anlu and Subbian, Karthik},
+  journal = {arXiv preprint arXiv:2206.06588},
+  year    = {2022}
+}
+```
+
+## License
+
+The code is released under the [MIT License](LICENSE). The ESCI dataset is distributed by Amazon under Apache-2.0 and is not included in this repository.

@@ -2,7 +2,7 @@
 
 ## Scope and reproducibility
 
-Amazon's pinned Parquet files passed their upstream SHA-256 checks. The protocol uses the US Small-version official query groups. Of 8,956 official test query IDs, 10 overlapped official train by ID or normalized query text. The eligible test pool contains 8,946 IDs and the development hash pool contains 4,163 IDs. The initial benchmark uses the same fixed 300-query test sample across variants. The final full-catalog run uses the whole eligible test pool.
+Amazon's pinned Parquet files passed their upstream SHA-256 checks. The protocol uses the US Small-version official query groups. Of 8,956 official test query IDs, 10 overlapped official train by ID or normalized query text. The eligible test pool contains 8,946 IDs and the development hash pool contains 4,163 IDs. The pilot and the first full-catalog runs share one fixed 300-query test sample across variants. The final full-catalog run uses the whole eligible test pool.
 
 Measurements use a MacBook Pro M3 Pro with 18 GB RAM, one CPU inference thread, and five warm-up requests per variant. Quality uses the available ESCI judgments, so unknown catalog results contribute zero gain. Paired 95% percentile bootstrap intervals use 2,000 replicates. The [methodology](methodology.md) defines metrics, confounds, and the difference between catalog retrieval and the published candidate-list task.
 
@@ -391,13 +391,15 @@ Other workloads shared the Mac late in this run, and the 15-minute load average 
 ```sh
 uv run --locked --extra neural python -m search.cli index --device mps
 uv run --locked --extra neural python -m search.cli benchmark \
-  --split test --limit 300 --hardware 'MacBook Pro M3 Pro, 18 GB RAM' \
-  --output runs/full-test.json
+  --split test --hardware 'MacBook Pro M3 Pro, 18 GB RAM' \
+  --output runs/full-test-all.json
 ```
 
 The benchmark saves each finished variant to `<output>.partial` and resumes when rerun with the same source, inputs, configuration and hardware label.
 
-No results in this report come from Kaggle. Two earlier attempts ended without retained metrics: one failed in environment setup, and one was cancelled near its 3,200-second cap with 10 of 12 variants measured. The two-stage route below has not completed on Kaggle. An optional Kaggle route uses two private kernels so that GPU time covers only the index build. Stage both from the same clean commit and submit the second after the first completes:
+Add `--limit 300` to reproduce the 300-query sample. Use the default `index` command for a CPU build.
+
+All results in this report were measured on the Mac. An optional Kaggle route, not used for these results, splits the work into two private kernels so that GPU time covers only the index build. Stage both from the same clean commit and submit the second after the first completes:
 
 ```sh
 python scripts/stage_kaggle.py index OWNER runs/kaggle-index
@@ -407,5 +409,3 @@ kaggle kernels push -p runs/kaggle-benchmark --timeout 10800
 ```
 
 The index kernel builds on one T4 and keeps `catalog.faiss` and its manifest as kernel output. The benchmark kernel mounts that output, verifies it against the manifest and measures all 12 variants on a CPU session. Its log also carries the aggregate metrics for each finished variant.
-
-Omit `--limit 300` for the whole audited test pool, as in the full test set run written to `runs/full-test-all.json`. Use the default `index` command for a CPU build. Hosted CI is configured. Local offline tests, the Docker image build, the synthetic container HTTP check and the pinned neural-model smoke tests passed.
