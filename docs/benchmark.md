@@ -2,7 +2,7 @@
 
 ## Scope and reproducibility
 
-Amazon's pinned Parquet files passed their upstream SHA-256 checks. The protocol uses the US Small-version official query groups. Of 8,956 official test query IDs, 10 overlapped official train by ID or normalized query text. The eligible test pool contains 8,946 IDs and the development hash pool contains 4,163 IDs. The initial benchmark uses the same fixed 300-query test sample across variants.
+Amazon's pinned Parquet files passed their upstream SHA-256 checks. The protocol uses the US Small-version official query groups. Of 8,956 official test query IDs, 10 overlapped official train by ID or normalized query text. The eligible test pool contains 8,946 IDs and the development hash pool contains 4,163 IDs. The initial benchmark uses the same fixed 300-query test sample across variants. The final full-catalog run uses the whole eligible test pool.
 
 Measurements use a MacBook Pro M3 Pro with 18 GB RAM, one CPU inference thread, and five warm-up requests per variant. Quality uses the available ESCI judgments, so unknown catalog results contribute zero gain. Paired 95% percentile bootstrap intervals use 2,000 replicates. The [methodology](methodology.md) defines metrics, confounds, and the difference between catalog retrieval and the published candidate-list task.
 
@@ -276,6 +276,116 @@ Unjudged products receive zero gain, and only 30% of the raw rerank top 10 was j
 | rerank/units minus hybrid/units | +0.05564 | [+0.04022, +0.07159] |
 | rerank/units minus rerank/raw | +0.00010 | [-0.00214, +0.00196] |
 
+## Full US catalog, full test set on Mac
+
+This run measured all 12 variants on all 8,946 eligible test query IDs against every US catalog product, from clean source commit `7648f7f66a1f623498950f4e982e766ec46afab0`. It reused the index and configuration of the 300-query run, with inference on one CPU thread, and took 6 hours 26 minutes.
+
+- Reranking remained the main gain. Raw rerank reached NDCG@10 of 0.3011, +0.05032 [0.04738, 0.05314] over fusion and +0.05158 [0.04818, 0.05480] over BM25. These intervals are about five times narrower than those of the 300-query run.
+- Fusion raised candidate coverage from 37.41% to 47.62%, but its NDCG@10 change over BM25 of +0.00126 [-0.00172, 0.00414] is not distinguishable from zero.
+- Dense retrieval alone trailed BM25 by 0.04351 [0.03909, 0.04803] NDCG@10.
+- Unicode normalization changed no quality metric. Unit rewriting added +0.00051 [0.00014, 0.00092] NDCG@10 to reranking and had no clear effect on the other strategies.
+- Every NDCG@10 estimate from the 300-query sample was within 0.011 of its full-pool value.
+
+Other workloads shared the Mac late in this run, and the 15-minute load average was 82 when it finished. Quality metrics are unaffected, but latency here is less reliable than in the 300-query run, especially for the unit-rewrite fusion and rerank variants. Only 29% of the raw rerank top 10 was judged.
+
+8,946 test query IDs, 1,215,854 catalog IDs, 100.00% judged E/S pair catalog coverage.
+
+### Quality at K = 5
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.1025 | 0.2769 | 0.2591 | 0.4509 | 0.3178 | 0.3741 |
+| bm25/normalize | 0.1025 | 0.2769 | 0.2591 | 0.4509 | 0.3178 | 0.3741 |
+| bm25/units | 0.1025 | 0.2767 | 0.2591 | 0.4506 | 0.3176 | 0.3739 |
+| dense/raw | 0.0845 | 0.2322 | 0.2107 | 0.3903 | 0.2589 | 0.3551 |
+| dense/normalize | 0.0845 | 0.2322 | 0.2107 | 0.3903 | 0.2589 | 0.3551 |
+| dense/units | 0.0845 | 0.2321 | 0.2105 | 0.3901 | 0.2588 | 0.3551 |
+| hybrid/raw | 0.1029 | 0.2803 | 0.2582 | 0.4548 | 0.3154 | 0.4762 |
+| hybrid/normalize | 0.1029 | 0.2803 | 0.2582 | 0.4548 | 0.3154 | 0.4762 |
+| hybrid/units | 0.1029 | 0.2802 | 0.2581 | 0.4546 | 0.3154 | 0.4759 |
+| rerank/raw | 0.1241 | 0.3370 | 0.3220 | 0.5398 | 0.3773 | 0.4762 |
+| rerank/normalize | 0.1241 | 0.3370 | 0.3220 | 0.5398 | 0.3773 | 0.4762 |
+| rerank/units | 0.1243 | 0.3374 | 0.3225 | 0.5402 | 0.3776 | 0.4759 |
+
+### Quality at K = 10
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.1547 | 0.2191 | 0.2495 | 0.4618 | 0.2551 | 0.3741 |
+| bm25/normalize | 0.1547 | 0.2191 | 0.2495 | 0.4618 | 0.2551 | 0.3741 |
+| bm25/units | 0.1547 | 0.2190 | 0.2496 | 0.4614 | 0.2550 | 0.3739 |
+| dense/raw | 0.1308 | 0.1868 | 0.2060 | 0.4035 | 0.2099 | 0.3551 |
+| dense/normalize | 0.1308 | 0.1868 | 0.2060 | 0.4035 | 0.2099 | 0.3551 |
+| dense/units | 0.1308 | 0.1868 | 0.2059 | 0.4033 | 0.2099 | 0.3551 |
+| hybrid/raw | 0.1578 | 0.2246 | 0.2508 | 0.4665 | 0.2557 | 0.4762 |
+| hybrid/normalize | 0.1578 | 0.2246 | 0.2508 | 0.4665 | 0.2557 | 0.4762 |
+| hybrid/units | 0.1579 | 0.2246 | 0.2508 | 0.4662 | 0.2557 | 0.4759 |
+| rerank/raw | 0.1822 | 0.2586 | 0.3011 | 0.5477 | 0.2943 | 0.4762 |
+| rerank/normalize | 0.1822 | 0.2586 | 0.3011 | 0.5477 | 0.2943 | 0.4762 |
+| rerank/units | 0.1824 | 0.2587 | 0.3016 | 0.5481 | 0.2944 | 0.4759 |
+
+### Quality at K = 20
+
+| Variant | Recall | Precision | NDCG | MRR | Judged rate | Candidate coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 0.2156 | 0.1602 | 0.2629 | 0.4665 | 0.1877 | 0.3741 |
+| bm25/normalize | 0.2156 | 0.1602 | 0.2629 | 0.4665 | 0.1877 | 0.3741 |
+| bm25/units | 0.2156 | 0.1601 | 0.2630 | 0.4662 | 0.1876 | 0.3739 |
+| dense/raw | 0.1886 | 0.1399 | 0.2216 | 0.4090 | 0.1581 | 0.3551 |
+| dense/normalize | 0.1886 | 0.1399 | 0.2216 | 0.4090 | 0.1581 | 0.3551 |
+| dense/units | 0.1886 | 0.1398 | 0.2214 | 0.4088 | 0.1580 | 0.3551 |
+| hybrid/raw | 0.2286 | 0.1687 | 0.2695 | 0.4720 | 0.1942 | 0.4762 |
+| hybrid/normalize | 0.2286 | 0.1687 | 0.2695 | 0.4720 | 0.1942 | 0.4762 |
+| hybrid/units | 0.2287 | 0.1688 | 0.2696 | 0.4717 | 0.1942 | 0.4759 |
+| rerank/raw | 0.2286 | 0.1687 | 0.2997 | 0.5503 | 0.1942 | 0.4762 |
+| rerank/normalize | 0.2286 | 0.1687 | 0.2997 | 0.5503 | 0.1942 | 0.4762 |
+| rerank/units | 0.2287 | 0.1688 | 0.3001 | 0.5508 | 0.1942 | 0.4759 |
+
+### Local single-stream performance
+
+| Variant | p50 ms | p95 ms | p99 ms | QPS | Peak RSS MiB | Candidate count |
+|---|---:|---:|---:|---:|---:|---:|
+| bm25/raw | 13.29 | 234.55 | 313.32 | 18.47 | 3693.95 | 97.37 |
+| bm25/normalize | 13.45 | 228.27 | 306.34 | 18.57 | 3980.66 | 97.37 |
+| bm25/units | 12.54 | 216.38 | 275.33 | 20.30 | 4237.80 | 97.37 |
+| dense/raw | 32.53 | 33.84 | 36.02 | 30.49 | 3695.91 | 100.00 |
+| dense/normalize | 33.02 | 34.85 | 38.08 | 30.03 | 3805.45 | 100.00 |
+| dense/units | 33.32 | 36.47 | 45.17 | 29.45 | 3653.88 | 100.00 |
+| hybrid/raw | 47.89 | 275.60 | 406.15 | 10.89 | 4083.22 | 172.83 |
+| hybrid/normalize | 62.45 | 388.59 | 764.12 | 7.92 | 5815.19 | 172.83 |
+| hybrid/units | 56.80 | 346.57 | 622.13 | 8.77 | 3915.98 | 172.84 |
+| rerank/raw | 483.97 | 993.46 | 1529.56 | 1.80 | 3998.22 | 172.83 |
+| rerank/normalize | 466.41 | 919.63 | 1258.68 | 1.88 | 4046.98 | 172.83 |
+| rerank/units | 545.37 | 2234.79 | 4822.70 | 1.19 | 4108.16 | 172.84 |
+
+### Paired differences in NDCG@10
+
+| Comparison | Mean delta | 95% confidence interval |
+|---|---:|---:|
+| bm25/normalize minus bm25/raw | +0.00000 | [+0.00000, +0.00000] |
+| bm25/units minus bm25/raw | +0.00003 | [-0.00025, +0.00032] |
+| dense/raw minus bm25/raw | -0.04351 | [-0.04803, -0.03909] |
+| dense/normalize minus bm25/raw | -0.04351 | [-0.04803, -0.03909] |
+| dense/normalize minus dense/raw | +0.00000 | [+0.00000, +0.00000] |
+| dense/units minus bm25/raw | -0.04362 | [-0.04818, -0.03919] |
+| dense/units minus dense/raw | -0.00011 | [-0.00034, +0.00012] |
+| hybrid/raw minus bm25/raw | +0.00126 | [-0.00172, +0.00414] |
+| hybrid/raw minus dense/raw | +0.04477 | [+0.04166, +0.04791] |
+| hybrid/normalize minus bm25/raw | +0.00126 | [-0.00172, +0.00414] |
+| hybrid/normalize minus dense/normalize | +0.04477 | [+0.04166, +0.04791] |
+| hybrid/normalize minus hybrid/raw | +0.00000 | [+0.00000, +0.00000] |
+| hybrid/units minus bm25/raw | +0.00124 | [-0.00176, +0.00411] |
+| hybrid/units minus dense/units | +0.04486 | [+0.04177, +0.04802] |
+| hybrid/units minus hybrid/raw | -0.00002 | [-0.00025, +0.00020] |
+| rerank/raw minus bm25/raw | +0.05158 | [+0.04818, +0.05480] |
+| rerank/raw minus hybrid/raw | +0.05032 | [+0.04738, +0.05314] |
+| rerank/normalize minus bm25/raw | +0.05158 | [+0.04818, +0.05480] |
+| rerank/normalize minus hybrid/normalize | +0.05032 | [+0.04738, +0.05314] |
+| rerank/normalize minus rerank/raw | +0.00000 | [+0.00000, +0.00000] |
+| rerank/units minus bm25/raw | +0.05209 | [+0.04864, +0.05530] |
+| rerank/units minus hybrid/units | +0.05085 | [+0.04792, +0.05363] |
+| rerank/units minus rerank/raw | +0.00051 | [+0.00014, +0.00092] |
+
 ## Reproducing the full run
 
 ```sh
@@ -298,4 +408,4 @@ kaggle kernels push -p runs/kaggle-benchmark --timeout 10800
 
 The index kernel builds on one T4 and keeps `catalog.faiss` and its manifest as kernel output. The benchmark kernel mounts that output, verifies it against the manifest and measures all 12 variants on a CPU session. Its log also carries the aggregate metrics for each finished variant.
 
-Omit `--limit 300` for the whole audited test pool. Use the default `index` command for a CPU build. Hosted CI is configured. Local offline tests, the Docker image build, the synthetic container HTTP check and the pinned neural-model smoke tests passed.
+Omit `--limit 300` for the whole audited test pool, as in the full test set run written to `runs/full-test-all.json`. Use the default `index` command for a CPU build. Hosted CI is configured. Local offline tests, the Docker image build, the synthetic container HTTP check and the pinned neural-model smoke tests passed.
