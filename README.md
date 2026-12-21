@@ -87,10 +87,11 @@ The data comes from the Shopping Queries Dataset:
 
 ```bibtex
 @article{reddy2022shopping,
-  title   = {Shopping Queries Dataset: A Large-Scale {ESCI} Benchmark for Improving Product Search},
-  author  = {Reddy, Chandan K. and M{\`a}rquez, Llu{\'i}s and Valero, Fran and Rao, Nikhil and Zaragoza, Hugo and Bandyopadhyay, Sambaran and Biswas, Arnab and Xing, Anlu and Subbian, Karthik},
-  journal = {arXiv preprint arXiv:2206.06588},
-  year    = {2022}
+  title         = {Shopping Queries Dataset: A Large-Scale {ESCI} Benchmark for Improving Product Search},
+  author        = {Reddy, Chandan K. and M{\`a}rquez, Llu{\'i}s and Valero, Fran and Rao, Nikhil and Zaragoza, Hugo and Bandyopadhyay, Sambaran and Biswas, Arnab and Xing, Anlu and Subbian, Karthik},
+  year          = {2022},
+  eprint        = {2206.06588},
+  archivePrefix = {arXiv}
 }
 ```
 
